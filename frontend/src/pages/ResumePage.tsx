@@ -259,13 +259,59 @@ export default function ResumePage() {
             {resumes.data?.map((resume) => (
               <div key={resume.id}>
                 <FileText size={17} />
-                <span>
+                <div className="resume-description">
                   <strong>{resume.filename}</strong>
                   <small>
                     {formatDate(resume.created_at)} ·{" "}
                     {resume.characters.toLocaleString()} characters extracted
                   </small>
-                </span>
+                  {resume.review && (
+                    <details>
+                      <summary>Resume evidence review</summary>
+                      <p>
+                        {resume.review.action_lines} lines describe actions.{" "}
+                        {resume.review.measured_lines} also include a measure of
+                        scale or results.
+                      </p>
+                      {resume.review.example && (
+                        <blockquote>{resume.review.example}</blockquote>
+                      )}
+                      <h4>Evidence for Java Developer topics</h4>
+                      {resume.review.skills.length ? (
+                        <ul>
+                          {resume.review.skills.map((skill) => (
+                            <li key={skill.skill_id}>
+                              <strong>
+                                {skill.name} ·{" "}
+                                {
+                                  [
+                                    "",
+                                    "Mentioned",
+                                    "Applied",
+                                    "Applied with a measure",
+                                  ][skill.level]
+                                }
+                              </strong>
+                              <q>{skill.evidence}</q>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>No catalogue topics detected.</p>
+                      )}
+                      {!!resume.review.suggestions.length && (
+                        <>
+                          <h4>What to improve</h4>
+                          <ul>
+                            {resume.review.suggestions.map((tip) => (
+                              <li key={tip}>{tip}</li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </details>
+                  )}
+                </div>
                 <button
                   className="icon-button"
                   disabled={!!busy}

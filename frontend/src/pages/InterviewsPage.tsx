@@ -147,9 +147,8 @@ export default function InterviewsPage() {
               <p className="eyebrow">ROOM TO THINK, SPACE TO PRACTICE</p>
               <h2>Your next interview starts with one answer.</h2>
               <p className="muted">
-                Up to five questions, chosen from a maintained bank using your
-                target role and assessed gaps. When AI is available, a relevant
-                follow-up can explore your first answer.
+                Practice up to 12 questions tailored to your resume, target job,
+                past practice and answers. You can finish early.
               </p>
               <label>
                 Optional target job

@@ -105,6 +105,10 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
     ),
   });
   await page.getByRole("button", { name: "Upload & extract text" }).click();
+  await page.getByText("Resume evidence review", { exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Evidence for Java Developer topics" }),
+  ).toBeVisible();
   await expect(page.getByLabel("Compare with resume")).not.toHaveValue("");
   await page
     .getByLabel("Job title", { exact: true })
@@ -188,7 +192,7 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
     );
   await page.getByRole("button", { name: "Save answer & continue" }).click();
   await expect(
-    page.getByRole("heading", { name: "Question 2 of 5" }),
+    page.getByRole("heading", { name: "Question 2 of 12" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Finish session" }).click();
   await expect(
