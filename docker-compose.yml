@@ -24,7 +24,7 @@ services:
     environment: &api-environment
       DATABASE_URL: postgresql+psycopg://preppilot:${POSTGRES_PASSWORD:-local-dev-only}@db:5432/preppilot
       APP_ENV: development
-      FRONTEND_ORIGINS: '["http://localhost:8000"]'
+      FRONTEND_ORIGINS: '["http://localhost:8000","http://127.0.0.1:8000"]'
       COOKIE_SECURE: "false"
     depends_on:
       db:
