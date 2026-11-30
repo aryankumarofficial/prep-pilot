@@ -73,7 +73,7 @@ class JobInput(Input):
 
 
 class JobAnalysisInput(Input):
-    method: Literal["auto", "catalogue", "ai"] = "auto"
+    method: Literal["auto", "ai"] = "ai"
     resume_id: UUID | None = None
 
 
@@ -89,6 +89,16 @@ class InterviewAnswer(Input):
 class EvidenceMatch(Input):
     skill_id: str = Field(max_length=50)
     evidence: str = Field(min_length=2, max_length=500)
+
+
+class ResumeSkill(EvidenceMatch):
+    level: Literal[1, 2, 3]
+
+
+class ResumeReview(Input):
+    summary: str = Field(min_length=1, max_length=900)
+    skills: list[ResumeSkill] = Field(max_length=12)
+    suggestions: list[str] = Field(max_length=5)
 
 
 class SkillExtraction(Input):

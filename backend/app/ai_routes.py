@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 
 from .catalogue import INTERVIEW_QUESTIONS
 from .db import aware, uid, utcnow
-from .practice import NAMES, practice_priorities, review_resume
+from .practice import NAMES, practice_priorities
 from .llm import AIUnavailable, redact_contacts
 from .models import Interview, InterviewTurn, JobDescription, LLMRun, Resume, Roadmap, Skill, User
 from .roadmaps import make_plan, plan_payload
@@ -20,10 +20,11 @@ from .schemas import (
     InterviewInput,
     JobAnalysisInput,
     JobInput,
+    ResumeReview,
     SkillExtraction,
 )
 from .security import DB, Student, owned, rate_limit
-from .skill_matching import ALIASES, compare_documents, document_matches
+from .skill_matching import ALIASES, document_matches
 
 router = APIRouter(prefix="/api/v1", tags=["Resume and interviews"])
 
@@ -31,9 +32,7 @@ router = APIRouter(prefix="/api/v1", tags=["Resume and interviews"])
 def run_ai(request, db, user, purpose, schema, instruction, data):
     settings = request.app.state.settings
     if not settings.ai_enabled:
-        raise AIUnavailable(
-            "AI enhancement is not configured on this server. Catalogue comparison remains available."
-        )
+        raise AIUnavailable("AI analysis requires OPENROUTER_API_KEY and OPENROUTER_MODEL on the server.")
     rate_limit(request, "ai", user.id, settings.ai_requests_per_day, 86400)
     run = LLMRun(user_id=user.id, purpose=purpose, model=settings.openrouter_model, status="unavailable")
     try:
@@ -54,7 +53,7 @@ def resume_info(row):
         "filename": row.filename,
         "created_at": aware(row.created_at),
         "characters": len(row.extracted_text),
-        "review": review_resume(row.extracted_text),
+        "review": row.review,
     }
 
 
@@ -129,6 +128,46 @@ def upload(file: UploadFile, request: Request, db: DB, user: Student):
     return resume_info(row)
 
 
+def verify_evidence(matches, source, allowed):
+    seen = set()
+    for match in matches:
+        if match.skill_id not in allowed or match.evidence not in source or match.skill_id in seen:
+            raise AIUnavailable("The extracted evidence could not be verified. Please retry the analysis.")
+        seen.add(match.skill_id)
+
+
+@router.post("/resumes/{resume_id}/analyze")
+def analyze_resume(resume_id: str, request: Request, db: DB, user: Student):
+    row = owned(db, Resume, resume_id, user, lock=True)
+    if row.review is not None:
+        return resume_info(row)
+    source = redact_contacts(row.extracted_text)
+    try:
+        review = run_ai(
+            request,
+            db,
+            user,
+            "resume_review",
+            ResumeReview,
+            "Review the resume for a student seeking a Java Developer role. Summarize strengths and gaps, "
+            "and suggest up to five specific edits supported by the document. For each relevant catalogue "
+            "skill return its ID once with a short exact quote from the resume. Rate the evidence: "
+            "1 for a mention, 2 for an example of use, 3 for applied work with a measured outcome. "
+            "Omit unsupported skills. Do not infer ability or invent achievements, metrics or qualifications.",
+            {"catalogue": NAMES, "resume": source},
+        )
+        verify_evidence(review.skills, source, NAMES)
+    except AIUnavailable as error:
+        db.commit()
+        raise HTTPException(503, str(error)) from None
+    row.review = {
+        **review.model_dump(),
+        "skills": [{**skill.model_dump(), "name": NAMES[skill.skill_id]} for skill in review.skills],
+    }
+    db.flush()
+    return resume_info(row)
+
+
 @router.delete("/resumes/{resume_id}")
 def delete_resume(resume_id: str, request: Request, db: DB, user: Student):
     db.scalar(select(User).where(User.id == user.id).with_for_update())
@@ -190,45 +229,29 @@ def analyze(job_id: str, request: Request, db: DB, user: Student, payload: JobAn
     if "resume_id" in payload.model_fields_set:
         resume_id = str(payload.resume_id) if payload.resume_id else None
     resume = owned(db, Resume, resume_id, user) if resume_id else None
-    method = payload.method
-    if method == "auto":
-        method = "ai" if request.app.state.settings.ai_enabled else "catalogue"
-    if row.analysis and row.analysis.get("method", "ai") == method and resume_id == row.resume_id:
+    if row.analysis and row.analysis.get("method", "ai") == "ai" and resume_id == row.resume_id:
         return job_info(row)
     catalogue = [{"id": s.id, "name": s.name} for s in db.scalars(select(Skill))]
     jd_text = redact_contacts(row.raw_text)
     resume_text = redact_contacts(resume.extracted_text) if resume else ""
     try:
-        extraction = (
-            compare_documents(jd_text, resume_text, {s["id"] for s in catalogue})
-            if method == "catalogue"
-            else run_ai(
-                request,
-                db,
-                user,
-                "skill_extraction",
-                SkillExtraction,
-                "Identify skills explicitly supported by source text. Use only catalogue IDs. Evidence must be an exact quote from the corresponding source. Absence is missing resume evidence, not proof of inability. Include only required catalogue skills. An empty resume must produce no resume_skills.",
-                {"catalogue": catalogue, "job_description": jd_text, "resume": resume_text},
-            )
+        extraction = run_ai(
+            request,
+            db,
+            user,
+            "skill_extraction",
+            SkillExtraction,
+            "Identify skills explicitly supported by source text. Use only catalogue IDs. Evidence must be an exact quote from the corresponding source. Absence is missing resume evidence, not proof of inability. Include only required catalogue skills. An empty resume must produce no resume_skills.",
+            {"catalogue": catalogue, "job_description": jd_text, "resume": resume_text},
         )
         allowed = {s["id"] for s in catalogue}
-        for matches, source in [
-            (extraction.required_skills, jd_text),
-            (extraction.resume_skills, resume_text),
-        ]:
-            seen = set()
-            for match in matches:
-                if match.skill_id not in allowed or match.evidence not in source or match.skill_id in seen:
-                    raise AIUnavailable(
-                        "The extracted evidence could not be verified. Please retry the analysis."
-                    )
-                seen.add(match.skill_id)
+        verify_evidence(extraction.required_skills, jd_text, allowed)
+        verify_evidence(extraction.resume_skills, resume_text, allowed)
         previous_requirements = {
             match["skill_id"] for match in (row.analysis or {}).get("required_skills", [])
         }
         row.resume_id = resume_id
-        row.analysis = {**extraction.model_dump(), "method": method, "analyzed_at": utcnow().isoformat()}
+        row.analysis = {**extraction.model_dump(), "method": "ai", "analyzed_at": utcnow().isoformat()}
         db.flush()
         roadmap = db.scalar(select(Roadmap).where(Roadmap.user_id == user.id))
         requirements = {match.skill_id for match in extraction.required_skills}
@@ -251,9 +274,13 @@ def analyze(job_id: str, request: Request, db: DB, user: Student, payload: JobAn
 def target_job(job_id: str, db: DB, user: Student):
     db.scalar(select(User).where(User.id == user.id).with_for_update())
     job = owned(db, JobDescription, job_id, user)
-    if not job.analysis or not job.analysis.get("required_skills"):
+    if (
+        not job.analysis
+        or job.analysis.get("method") == "catalogue"
+        or not job.analysis.get("required_skills")
+    ):
         raise HTTPException(
-            409, "Compare a job with matching catalogue skills before using it for your roadmap."
+            409, "Run an AI comparison with matching catalogue skills before using this job for your roadmap."
         )
     roadmap = db.scalar(select(Roadmap).where(Roadmap.user_id == user.id))
     if not roadmap:

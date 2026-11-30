@@ -227,6 +227,7 @@ class Resume(Base):
     filename: Mapped[str] = mapped_column(String(180))
     storage_key: Mapped[str] = mapped_column(String(80), unique=True)
     extracted_text: Mapped[str] = mapped_column(Text)
+    review: Mapped[dict | None] = mapped_column(Json)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 

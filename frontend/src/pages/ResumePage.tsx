@@ -41,6 +41,22 @@ export default function ResumePage() {
       ...(previous ?? []).filter((item) => item.id !== result.id),
     ]);
   }
+  async function reviewResume(id: string) {
+    start("review");
+    try {
+      const reviewed = await post<Resume>(`/resumes/${id}/analyze`);
+      resumes.setData((previous) =>
+        previous?.map((item) => (item.id === id ? reviewed : item)),
+      );
+      setMessage("AI resume review ready.");
+    } catch (caught) {
+      setError(
+        `Your resume is saved. ${errorMessage(caught)} Retry the review below.`,
+      );
+    } finally {
+      setBusy("");
+    }
+  }
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -53,9 +69,7 @@ export default function ResumePage() {
       resumes.setData((previous) => [resume, ...(previous ?? [])]);
       setResumeId(resume.id);
       form.reset();
-      setMessage(
-        "Resume ready. It is selected for your next job comparison, or you can choose it for a saved job below.",
-      );
+      await reviewResume(resume.id);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -80,27 +94,23 @@ export default function ResumePage() {
       element.reset();
       const compared = await post<Job>(
         `/job-descriptions/${result.id}/analyze`,
-        { method: "catalogue" },
+        { method: "ai" },
       );
       updateJob(compared);
-      setMessage("Job saved and catalogue comparison ready.");
+      setMessage("Job saved and AI comparison ready.");
     } catch (caught) {
       setError(
-        `${saved ? "Your job was saved, but comparison failed. Retry using Compare catalogue skills below. " : ""}${errorMessage(caught)}`,
+        `${saved ? "Your job was saved, but comparison failed. Retry using Analyze with AI below. " : ""}${errorMessage(caught)}`,
       );
     } finally {
       setBusy("");
     }
   }
-  async function analyze(
-    id: string,
-    method: "catalogue" | "ai",
-    comparisonResume: string,
-  ) {
-    start(method);
+  async function analyze(id: string, comparisonResume: string) {
+    start("ai");
     try {
       const result = await post<Job>(`/job-descriptions/${id}/analyze`, {
-        method,
+        method: "ai",
         resume_id: comparisonResume || null,
       });
       updateJob(result);
@@ -108,11 +118,7 @@ export default function ResumePage() {
         ...previous,
         [id]: result.resume_id ?? "",
       }));
-      setMessage(
-        method === "ai"
-          ? "AI comparison ready."
-          : "Catalogue comparison ready.",
-      );
+      setMessage("AI comparison ready.");
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -192,30 +198,22 @@ export default function ResumePage() {
         </p>
       ) : null}
       <Notice>
-        Catalogue comparison works on this server without AI. It identifies
-        explicit document mentions across 12 Java Developer topics; it does not
-        measure proficiency.
+        Uploading a resume or comparing a job sends the relevant text to the
+        configured AI provider. Email addresses and phone numbers are redacted
+        before analysis.
       </Notice>
-      {capabilities.error ? (
+      {capabilities.error && (
         <ErrorNotice message={capabilities.error} retry={capabilities.reload} />
-      ) : null}
-      {capabilities.data?.ai_enabled ? (
+      )}
+      {capabilities.data && !capabilities.data.ai_enabled && (
         <Notice>
-          Optional AI analysis sends relevant text to the configured provider
-          only when you choose Analyze with AI. Contact details are removed
-          automatically; omit other personal information that is not needed.
-        </Notice>
-      ) : capabilities.data ? (
-        <Notice>
-          {capabilities.data.ai_status === "missing_model"
-            ? "AI enhancement needs a model configured by the server administrator. "
-            : "AI enhancement has not been enabled on this server. "}
-          Standard comparison remains available.
+          AI analysis is unavailable. Set OPENROUTER_API_KEY and
+          OPENROUTER_MODEL on the server, then retry.
           <Button variant="ghost" onClick={capabilities.reload}>
             Check AI availability
           </Button>
         </Notice>
-      ) : null}
+      )}
       <div className="two-columns resume-inputs">
         <Panel>
           <div className="section-heading">
@@ -244,10 +242,10 @@ export default function ResumePage() {
             <Button
               variant="secondary"
               type="submit"
-              busy={busy === "upload"}
+              busy={busy === "upload" || busy === "review"}
               disabled={!!busy}
             >
-              Upload & extract text
+              Upload & analyze with AI
             </Button>
           </form>
           <p className="small muted">
@@ -265,17 +263,10 @@ export default function ResumePage() {
                     {formatDate(resume.created_at)} ·{" "}
                     {resume.characters.toLocaleString()} characters extracted
                   </small>
-                  {resume.review && (
+                  {resume.review ? (
                     <details>
-                      <summary>Resume evidence review</summary>
-                      <p>
-                        {resume.review.action_lines} lines describe actions.{" "}
-                        {resume.review.measured_lines} also include a measure of
-                        scale or results.
-                      </p>
-                      {resume.review.example && (
-                        <blockquote>{resume.review.example}</blockquote>
-                      )}
+                      <summary>AI resume review</summary>
+                      <p>{resume.review.summary}</p>
                       <h4>Evidence for Java Developer topics</h4>
                       {resume.review.skills.length ? (
                         <ul>
@@ -310,6 +301,14 @@ export default function ResumePage() {
                         </>
                       )}
                     </details>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      disabled={!!busy}
+                      onClick={() => void reviewResume(resume.id)}
+                    >
+                      Analyze saved resume
+                    </Button>
                   )}
                 </div>
                 <button
@@ -406,7 +405,6 @@ export default function ResumePage() {
             resumes={resumes.data ?? []}
             skills={skills.data ?? []}
             resumeId={comparisonResumes[job.id] ?? job.resume_id ?? ""}
-            aiEnabled={!!capabilities.data?.ai_enabled}
             busy={busy}
             onResumeChange={(id) =>
               setComparisonResumes((previous) => ({
@@ -414,10 +412,9 @@ export default function ResumePage() {
                 [job.id]: id,
               }))
             }
-            onAnalyze={(method) => {
+            onAnalyze={() => {
               void analyze(
                 job.id,
-                method,
                 comparisonResumes[job.id] ?? job.resume_id ?? "",
               );
             }}

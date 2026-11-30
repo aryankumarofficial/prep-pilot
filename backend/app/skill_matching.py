@@ -5,7 +5,7 @@ Matches are document mentions, not skill measurements or an ATS score.
 
 import re
 
-from .schemas import EvidenceMatch, SkillExtraction
+from .schemas import EvidenceMatch
 
 ALIASES = {
     "dsa-arrays": ("arrays", "array", "time complexity", "space complexity", "big o", "big-o"),
@@ -59,10 +59,3 @@ def document_matches(text: str, allowed: set[str]) -> list[EvidenceMatch]:
             matches.append(EvidenceMatch(skill_id=skill_id, evidence=evidence))
             break
     return matches
-
-
-def compare_documents(job_text: str, resume_text: str, allowed: set[str]) -> SkillExtraction:
-    return SkillExtraction(
-        required_skills=document_matches(job_text, allowed),
-        resume_skills=document_matches(resume_text, allowed),
-    )

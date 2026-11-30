@@ -104,8 +104,8 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
       "base64",
     ),
   });
-  await page.getByRole("button", { name: "Upload & extract text" }).click();
-  await page.getByText("Resume evidence review", { exact: true }).click();
+  await page.getByRole("button", { name: "Upload & analyze with AI" }).click();
+  await page.getByText("AI resume review", { exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Evidence for Java Developer topics" }),
   ).toBeVisible();
@@ -122,7 +122,7 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
     .getByRole("button", { name: "Save & compare", exact: true })
     .click();
   await expect(
-    page.getByText("Job saved and catalogue comparison ready."),
+    page.getByText("Job saved and AI comparison ready."),
   ).toBeVisible();
   await expect(
     page.getByText("Resume mention found", { exact: true }).first(),
@@ -131,14 +131,14 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
     page.getByText("Not mentioned in resume", { exact: true }).first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Analyze with AI" }),
-  ).toHaveCount(0);
+    page.getByRole("button", { name: "Analyze with AI", exact: true }),
+  ).toBeEnabled();
   await page.reload();
   await expect(
     page.getByText("Resume mention found", { exact: true }).first(),
   ).toBeVisible();
   await page.getByLabel("Resume for this comparison").selectOption("");
-  await page.getByRole("button", { name: "Update comparison" }).click();
+  await page.getByRole("button", { name: "Update AI comparison" }).click();
   await expect(
     page.getByText("No resume selected", { exact: true }).first(),
   ).toBeVisible();
@@ -148,7 +148,7 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
   await page
     .getByLabel("Resume for this comparison")
     .selectOption({ label: "student.docx" });
-  await page.getByRole("button", { name: "Update comparison" }).click();
+  await page.getByRole("button", { name: "Update AI comparison" }).click();
   await expect(
     page.getByText("Resume mention found", { exact: true }).first(),
   ).toBeVisible();
@@ -178,7 +178,7 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
     page.getByText("Resume mention found", { exact: true }),
   ).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Compare catalogue skills", exact: true })
+    .getByRole("button", { name: "Analyze with AI", exact: true })
     .click();
   await expect(
     page.getByText("No resume selected", { exact: true }).first(),

@@ -8,7 +8,7 @@ The MVP starts with **Java Developer**, **12 topics across six subjects**, **48 
 
 Register, save a deadline/timezone/daily budget, take a timed diagnostic, receive a prerequisite-aware plan, use its learning resources, take a fresh milestone assessment, and see a versioned plan update. Answers survive reloads; submission is server-scored and idempotent. Completed work survives schedule changes, and insufficient time produces explicit unscheduled work.
 
-Students can bookmark resources, privately upload/delete PDF or DOCX resumes, and save job descriptions. Saving a job immediately compares explicit terms against the Java Developer catalogue without AI. Each comparison shows source quotes, its method and separate assessment evidence. Students can change the attached resume, optionally request AI analysis, and apply matching job requirements to plan priorities. Text interviews store turns, avoid recent questions, support AI follow-ups and rubric feedback, and remain usable as unscored practice without AI credentials. The dashboard shows real stored progress and evidence coverage.
+Students can bookmark resources, privately upload/delete PDF or DOCX resumes, and save job descriptions. Uploading a resume starts an OpenRouter review of its strengths, skill evidence and suggested edits. Saving a job starts an AI comparison against the Java Developer catalogue. Each comparison shows source quotes and separate assessment evidence. Students can switch resumes and apply matching job requirements to their plan. Text interviews store turns, avoid recent questions, support AI follow-ups and rubric feedback, and remain usable as unscored practice without AI credentials. The dashboard shows real stored progress and evidence coverage.
 
 ## Stack
 
@@ -75,9 +75,9 @@ Open **http://localhost:4173**. The runner starts Vite and FastAPI together; the
 
 For an explicit local smoke run without PostgreSQL, create `backend/.data/` and set `DATABASE_URL=sqlite:///.data/development.db` before migrating/seeding. SQLite supports quick local tests; PostgreSQL CI verifies deployment behavior and row-lock concurrency. Production configuration rejects SQLite.
 
-## Optional AI
+## Configure OpenRouter for resume analysis
 
-Resume/job comparison works without a model using explicitly labelled catalogue term matching. It covers the starter Java Developer topics, can miss wording/context, and does not produce an ATS or proficiency score. AI enhancement requires your own provider configuration.
+Resume reviews and job comparisons require an OpenRouter API key and a model that supports structured output. A failed analysis leaves the uploaded resume or saved job available to retry. Existing uploads can be reviewed from the resume list. Opening a saved AI result reuses the stored review.
 
 Copy `backend/.env.example` to `backend/.env` if needed, then set these values there:
 
@@ -127,7 +127,7 @@ Backend tests default to temporary SQLite databases. For PostgreSQL, set `TEST_D
 
 GitHub Actions runs PostgreSQL checks, frontend component tests/builds, Chromium end-to-end checks covering registration, saved/reloaded diagnostics, adaptation, bookmarks, interviews and phone layouts, and a Docker Compose build/startup smoke check. The container check verifies database migrations, catalogue readiness and the served frontend. Screenshots/traces are retained in the `browser-verification` workflow artifact.
 
-For local Playwright runs, build the frontend, migrate/seed a disposable database, configure its backend environment, run `npx playwright install chromium` inside `frontend/`, then `npm run test:e2e`. The config starts the API on Unix. On Windows, start the API yourself and set `PREPPILOT_E2E_URL=http://127.0.0.1:8000`, including that exact origin in `FRONTEND_ORIGINS`.
+For local Playwright runs, build the frontend, migrate/seed a disposable database, configure its backend environment, run `npx playwright install chromium` inside `frontend/`, then `npm run test:e2e`. The config starts the API with an offline OpenRouter test transport on Unix. On Windows, start the same test app with `python -m uvicorn tests.e2e_app:app` from the backend directory and set `PREPPILOT_E2E_URL=http://127.0.0.1:8000`, including that exact origin in `FRONTEND_ORIGINS`.
 
 ## Deployment and operations
 
