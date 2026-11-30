@@ -6,6 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.catalogue import INTERVIEW_QUESTIONS
 from app.config import Settings
 from app.llm import AIUnavailable, LLMClient
 from app.models import JobDescription, Resume
@@ -342,17 +343,22 @@ def test_resume_evidence_guides_practice_without_measuring_ability(client):
     assert Counter(q["skill_id"] for q in focused["questions"]) == {"sql-joins": 1, "sql-select": 2}
 
 
-def test_interview_adapts_to_answer_and_completes_without_ai(client):
+@pytest.mark.parametrize(
+    ("answer", "expected_skills"),
+    [
+        ("I would use SQL joins.", {"sql-select", "sql-joins"}),
+        ("I would use a left join.", {"sql-joins"}),
+    ],
+)
+def test_interview_adapts_to_answer_and_completes_without_ai(client, answer, expected_skills):
+    expected_prompts = {prompt for _, skill, prompt, _ in INTERVIEW_QUESTIONS if skill in expected_skills}
     session = client.post("/api/v1/interviews", json={}).json()
     url = f"/api/v1/interviews/{session['id']}/turns"
     for index in range(12):
         assert session["status"] == "active"
         turn = session["turns"][-1]
-        session = client.post(url, json={"turn_id": turn["id"], "answer": "I would use SQL joins."}).json()
+        session = client.post(url, json={"turn_id": turn["id"], "answer": answer}).json()
         if index == 0:
-            assert session["turns"][-1]["question"] in {
-                "How would you list every customer, including those with no orders?",
-                "Explain the difference between WHERE and HAVING with an example.",
-            }
+            assert session["turns"][-1]["question"] in expected_prompts
     assert session["status"] == "finished" and session["score"] is None
     assert len({turn["question"] for turn in session["turns"]}) == session["maximum_questions"] == 12
