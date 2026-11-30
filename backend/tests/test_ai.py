@@ -13,6 +13,7 @@ from app.models import JobDescription, Resume
 from app.schemas import InterviewFeedback, SkillExtraction
 from .conftest import register
 from .test_journey import complete
+from .provider_fixture import install_provider
 
 
 def docx_bytes(
@@ -88,30 +89,25 @@ def test_invalid_uploads(client, filename, content, mime):
     assert client.get("/api/v1/resumes").json() == []
 
 
-def test_ai_disabled_still_compares_catalogue_skills(client):
+def test_analysis_requires_provider_and_preserves_documents(client):
     job = create_job(client)
-    result = client.post(f"/api/v1/job-descriptions/{job['id']}/analyze")
-    assert result.status_code == 200, result.text
-    assert result.json()["analysis"]["method"] == "catalogue"
-    assert {match["skill_id"] for match in result.json()["analysis"]["required_skills"]} >= {
-        "java-types",
-        "sql-joins",
-    }
-    assert result.json()["analysis"]["resume_skills"] == []
-    assert (
-        client.post(f"/api/v1/job-descriptions/{job['id']}/analyze", json={"method": "ai"}).status_code == 503
-    )
-    assert client.get("/api/v1/job-descriptions").json()[0]["id"] == job["id"]
-    assert client.get("/api/v1/assessments").status_code == 200
+    endpoint = f"/api/v1/job-descriptions/{job['id']}/analyze"
+    assert client.post(endpoint).status_code == 503
+    assert client.post(endpoint, json={"method": "catalogue"}).status_code == 422
+    assert client.get("/api/v1/job-descriptions").json()[0]["analysis"] is None
+    upload = client.post("/api/v1/resumes", files={"file": ("student.docx", docx_bytes())}).json()
+    assert client.post(f"/api/v1/resumes/{upload['id']}/analyze").status_code == 503
+    assert client.get("/api/v1/resumes").json()[0]["review"] is None
 
 
-def test_catalogue_comparison_persists_resume_evidence_and_can_change_resume(client):
+def test_ai_comparison_persists_resume_evidence_and_can_change_resume(client, application):
+    install_provider(application)
     upload = client.post(
         "/api/v1/resumes", files={"file": ("student.docx", docx_bytes(), "application/octet-stream")}
     ).json()
     job = create_job(client)
     endpoint = f"/api/v1/job-descriptions/{job['id']}/analyze"
-    result = client.post(endpoint, json={"method": "catalogue", "resume_id": upload["id"]})
+    result = client.post(endpoint, json={"method": "ai", "resume_id": upload["id"]})
     assert result.status_code == 200, result.text
     compared = result.json()
     assert compared["resume_id"] == upload["id"]
@@ -120,9 +116,9 @@ def test_catalogue_comparison_persists_resume_evidence_and_can_change_resume(cli
         "sql-joins",
     }
     assert all(skill["score"] is None for skill in client.get("/api/v1/skills").json())
-    assert client.post(endpoint, json={"method": "catalogue"}).json()["analysis"] == compared["analysis"]
+    assert client.post(endpoint, json={"method": "ai"}).json()["analysis"] == compared["analysis"]
     assert client.get("/api/v1/job-descriptions").json()[0]["analysis"] == compared["analysis"]
-    detached = client.post(endpoint, json={"method": "catalogue", "resume_id": None}).json()
+    detached = client.post(endpoint, json={"method": "ai", "resume_id": None}).json()
     assert detached["resume_id"] is None and detached["analysis"]["resume_skills"] == []
     with TestClient(client.app) as other:
         register(other)
@@ -130,14 +126,15 @@ def test_catalogue_comparison_persists_resume_evidence_and_can_change_resume(cli
         assert (
             other.post(
                 f"/api/v1/job-descriptions/{others_job['id']}/analyze",
-                json={"method": "catalogue", "resume_id": upload["id"]},
+                json={"method": "ai", "resume_id": upload["id"]},
             ).status_code
             == 404
         )
     assert client.delete(f"/api/v1/resumes/{upload['id']}").status_code == 200
 
 
-def test_unsupported_job_is_an_empty_comparison_not_a_provider_error(client):
+def test_unsupported_job_is_an_empty_comparison_not_a_provider_error(client, application):
+    install_provider(application)
     job = client.post(
         "/api/v1/job-descriptions",
         json={
@@ -145,22 +142,19 @@ def test_unsupported_job_is_an_empty_comparison_not_a_provider_error(client):
             "raw_text": "Create illustrations, brand identities and print layouts using Figma.",
         },
     ).json()
-    result = client.post(f"/api/v1/job-descriptions/{job['id']}/analyze", json={"method": "catalogue"})
+    result = client.post(f"/api/v1/job-descriptions/{job['id']}/analyze", json={"method": "ai"})
     assert result.status_code == 200
     assert result.json()["analysis"]["required_skills"] == []
     assert client.post(f"/api/v1/job-descriptions/{job['id']}/target").status_code == 409
 
 
-def test_catalogue_matches_exact_source_without_javascript_or_negative_claims():
-    from app.skill_matching import compare_documents
+def test_interview_answer_mentions_exclude_negated_skills_and_partial_names():
+    from app.skill_matching import document_matches
 
-    job = "Use JavaScript for web interfaces. SQL joins are optional. Java and HTTP are required."
-    resume = "I have no Java experience. Implemented an HTTP client in JavaScript."
-    result = compare_documents(job, resume, {"java-types", "sql-joins", "net-http"})
-    assert {match.skill_id for match in result.required_skills} == {"java-types", "net-http"}
-    assert {match.skill_id for match in result.resume_skills} == {"net-http"}
-    assert all(match.evidence in job for match in result.required_skills)
-    assert all(match.evidence in resume for match in result.resume_skills)
+    text = "I have no Java experience. Implemented an HTTP client in JavaScript."
+    matches = document_matches(text, {"java-types", "net-http"})
+    assert {match.skill_id for match in matches} == {"net-http"}
+    assert all(match.evidence in text for match in matches)
 
 
 def test_ai_configuration_status_and_contact_safe_capabilities(client):
@@ -202,8 +196,12 @@ def test_ai_upgrade_refreshes_an_already_targeted_catalogue_plan(client, applica
     complete(client, application, correct=False)
     job = create_job(client)
     endpoint = f"/api/v1/job-descriptions/{job['id']}/analyze"
-    assert client.post(endpoint, json={"method": "catalogue"}).status_code == 200
+    install_provider(application)
+    assert client.post(endpoint).status_code == 200
     before = client.post(f"/api/v1/job-descriptions/{job['id']}/target").json()
+    with application.state.sessions.begin() as db:
+        row = db.get(JobDescription, job["id"])
+        row.analysis = {**row.analysis, "method": "catalogue"}
     application.state.settings.openrouter_api_key = "test-only"
     application.state.settings.openrouter_model = "test/model"
     application.state.llm = ExtractionAI()
@@ -230,6 +228,27 @@ def test_semantically_false_ai_evidence_is_rejected(client, application):
     job = create_job(client)
     assert client.post(f"/api/v1/job-descriptions/{job['id']}/analyze").status_code == 503
     assert client.get("/api/v1/job-descriptions").json()[0]["analysis"] is None
+
+
+def test_unverified_resume_review_can_be_retried_without_reupload(client, application):
+    class InventedEvidence:
+        def structured(self, schema, instruction, data):
+            return schema.model_validate(
+                {
+                    "summary": "A project.",
+                    "skills": [{"skill_id": "java-types", "level": 3, "evidence": "invented result"}],
+                    "suggestions": [],
+                }
+            ), {"prompt_tokens": 1, "completion_tokens": 1}
+
+    upload = client.post("/api/v1/resumes", files={"file": ("resume.docx", docx_bytes())}).json()
+    endpoint = f"/api/v1/resumes/{upload['id']}/analyze"
+    install_provider(application)
+    application.state.llm = InventedEvidence()
+    assert client.post(endpoint).status_code == 503
+    assert client.get("/api/v1/resumes").json()[0]["review"] is None
+    install_provider(application)
+    assert client.post(endpoint).json()["review"]["summary"]
 
 
 def test_interview_persistence_idempotency_and_unscored_fallback(client, application):
@@ -316,7 +335,7 @@ def test_llm_reports_actionable_configuration_failures_without_provider_body(sta
     assert "private provider detail" not in str(error.value)
 
 
-def test_resume_evidence_guides_practice_without_measuring_ability(client):
+def test_resume_evidence_guides_practice_without_measuring_ability(client, application):
     from collections import Counter
     from uuid import uuid4
 
@@ -325,10 +344,22 @@ def test_resume_evidence_guides_practice_without_measuring_ability(client):
         files={
             "file": (
                 "resume.docx",
-                docx_bytes("Implemented an inner join for reports covering 300 users. Java basics."),
+                docx_bytes(
+                    "Implemented an inner join for reports covering 300 users. Java basics. a@example.com"
+                ),
             )
         },
     ).json()
+    calls = install_provider(application)
+    endpoint = f"/api/v1/resumes/{resume['id']}/analyze"
+    with TestClient(application) as other:
+        register(other)
+        assert other.post(endpoint).status_code == 404
+    resume = client.post(endpoint).json()
+    assert client.post(endpoint).json()["review"] == resume["review"]
+    assert client.get("/api/v1/resumes").json()[0]["review"] == resume["review"]
+    assert len(calls) == 1 and calls[0][0] == "ResumeReview"
+    assert "a@example.com" not in calls[0][1]["resume"]
     evidence = {s["skill_id"]: s for s in resume["review"]["skills"]}
     assert evidence["sql-joins"]["level"] == 3
     assert "300 users" in evidence["sql-joins"]["evidence"]

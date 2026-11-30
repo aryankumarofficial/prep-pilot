@@ -138,11 +138,9 @@ export type Resume = {
       level: number;
       evidence: string;
     }[];
-    action_lines: number;
-    measured_lines: number;
-    example: string | null;
+    summary: string;
     suggestions: string[];
-  };
+  } | null;
 };
 export type Match = { skill_id: string; evidence: string };
 export type Job = {

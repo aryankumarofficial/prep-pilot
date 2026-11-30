@@ -8,10 +8,9 @@ type Props = {
   resumes: Resume[];
   skills: Skill[];
   resumeId: string;
-  aiEnabled: boolean;
   busy: string;
   onResumeChange: (id: string) => void;
-  onAnalyze: (method: "catalogue" | "ai") => void;
+  onAnalyze: () => void;
   onTarget: () => void;
 };
 
@@ -20,7 +19,6 @@ export default function JobComparison({
   resumes,
   skills,
   resumeId,
-  aiEnabled,
   busy,
   onResumeChange,
   onAnalyze,
@@ -55,23 +53,14 @@ export default function JobComparison({
       <div className="comparison-actions">
         <Button
           variant="secondary"
-          busy={busy === "catalogue"}
+          busy={busy === "ai"}
           disabled={!!busy}
-          onClick={() => onAnalyze("catalogue")}
+          onClick={onAnalyze}
         >
-          {changed ? "Update comparison" : "Compare catalogue skills"}
+          <Sparkles size={16} />{" "}
+          {changed ? "Update AI comparison" : "Analyze with AI"}
         </Button>
-        {aiEnabled ? (
-          <Button
-            variant="secondary"
-            busy={busy === "ai"}
-            disabled={!!busy}
-            onClick={() => onAnalyze("ai")}
-          >
-            <Sparkles size={16} /> Analyze with AI
-          </Button>
-        ) : null}
-        {analysis?.required_skills.length ? (
+        {!catalogue && analysis?.required_skills.length ? (
           <Button busy={busy === "target"} disabled={!!busy} onClick={onTarget}>
             Use for my roadmap <ArrowRight size={15} />
           </Button>
@@ -81,7 +70,7 @@ export default function JobComparison({
         <>
           <p className="small muted" role="status">
             {catalogue
-              ? "Catalogue comparison · exact term matching on this server. Review the quoted context; wording and implied skills may be missed."
+              ? "Previous keyword comparison. Choose Analyze with AI for a model review."
               : "AI comparison · source quotes verified against the saved documents."}
           </p>
           {analysis.required_skills.length ? (
@@ -145,7 +134,7 @@ export default function JobComparison({
         <p className="muted">
           {changed
             ? "Your resume selection changed. Update the comparison to save it and refresh the results."
-            : "Your job is saved. Compare catalogue skills now; no AI setup is required."}
+            : "Your job is saved. Choose Analyze with AI to review the requirements."}
         </p>
       )}
     </>

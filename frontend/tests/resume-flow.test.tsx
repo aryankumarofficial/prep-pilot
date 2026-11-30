@@ -21,12 +21,17 @@ const draft: Job = {
   analysis: null,
 };
 const analysis = {
-  method: "catalogue" as const,
+  method: "ai" as const,
   required_skills: [{ skill_id: "java-types", evidence: "Java" }],
   resume_skills: [{ skill_id: "java-types", evidence: "Java" }],
 };
 
-function server({ saved = false, ai = false, capabilityError = false } = {}) {
+function server({
+  saved = false,
+  ai = true,
+  providerError = false,
+  capabilityError = false,
+} = {}) {
   let jobs: Job[] = saved ? [{ ...draft, resume_id: resume.id, analysis }] : [];
   let resumes: Resume[] = saved ? [resume] : [];
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {
@@ -58,9 +63,21 @@ function server({ saved = false, ai = false, capabilityError = false } = {}) {
       jobs = [job];
       return reply(job, 201);
     }
+    if (url.endsWith("/resumes/resume-one/analyze")) {
+      const reviewed = {
+        ...resume,
+        review: {
+          summary: "Java project experience",
+          skills: [],
+          suggestions: [],
+        },
+      };
+      resumes = [reviewed];
+      return reply(reviewed);
+    }
     if (url.endsWith("/analyze")) {
       const payload = JSON.parse(String(options?.body));
-      if (payload.method === "ai")
+      if (providerError)
         return reply(
           {
             error: {
@@ -92,7 +109,7 @@ function server({ saved = false, ai = false, capabilityError = false } = {}) {
   return fetcher;
 }
 
-it("uploads a resume, selects it and compares a saved job without AI", async () => {
+it("automatically requests AI review on upload and AI comparison on save", async () => {
   const fetcher = server();
   const input = await screen.findByLabelText("Choose resume file");
   fireEvent.change(input, {
@@ -117,7 +134,7 @@ it("uploads a resume, selects it and compares a saved job without AI", async () 
   });
   fireEvent.click(screen.getByRole("button", { name: "Save & compare" }));
   expect(
-    await screen.findByText("Job saved and catalogue comparison ready."),
+    await screen.findByText("Job saved and AI comparison ready."),
   ).toBeInTheDocument();
   expect(screen.getByText("Resume mention found")).toBeInTheDocument();
   expect(screen.getByText("Test score: Not assessed")).toBeInTheDocument();
@@ -132,31 +149,34 @@ it("uploads a resume, selects it and compares a saved job without AI", async () 
       url.endsWith("/job-descriptions") && options?.method === "POST",
   );
   expect(JSON.parse(String(saved?.[1]?.body)).resume_id).toBe(resume.id);
-  const compared = fetcher.mock.calls.find(([url]) => url.endsWith("/analyze"));
-  expect(JSON.parse(String(compared?.[1]?.body)).method).toBe("catalogue");
+  expect(
+    fetcher.mock.calls.some(([url]) =>
+      url.endsWith("/resumes/resume-one/analyze"),
+    ),
+  ).toBe(true);
+  const compared = fetcher.mock.calls.find(([url]) =>
+    url.endsWith("/job-descriptions/job-one/analyze"),
+  );
+  expect(JSON.parse(String(compared?.[1]?.body)).method).toBe("ai");
 });
 
-it("preserves a working catalogue comparison when optional AI fails", async () => {
-  server({ saved: true, ai: true });
+it("shows the provider error and keeps a saved AI result visible", async () => {
+  server({ saved: true, providerError: true });
   fireEvent.click(
     await screen.findByRole("button", { name: "Analyze with AI" }),
   );
   expect(await screen.findByRole("alert")).toHaveTextContent("credentials");
   expect(screen.getByText("Resume mention found")).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "Compare catalogue skills" }),
-  ).toBeEnabled();
+    screen.queryByRole("button", { name: "Compare catalogue skills" }),
+  ).not.toBeInTheDocument();
 });
 
-it("keeps catalogue comparison available when the AI status request fails", async () => {
+it("can request AI analysis when the capability status cannot be loaded", async () => {
   server({ saved: true, capabilityError: true });
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "AI status could not be loaded",
   );
-  fireEvent.click(
-    screen.getByRole("button", { name: "Compare catalogue skills" }),
-  );
-  expect(
-    await screen.findByText("Catalogue comparison ready."),
-  ).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Analyze with AI" }));
+  expect(await screen.findByText("AI comparison ready.")).toBeInTheDocument();
 });

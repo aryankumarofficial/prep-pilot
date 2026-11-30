@@ -17,7 +17,7 @@ export default defineConfig({
     ? undefined
     : {
         command:
-          "../backend/.venv/bin/python -m uvicorn app.main:app --app-dir ../backend --host 127.0.0.1 --port 8000",
+          "../backend/.venv/bin/python -m uvicorn tests.e2e_app:app --app-dir ../backend --host 127.0.0.1 --port 8000",
         url: "http://127.0.0.1:8000/health/ready",
         reuseExistingServer: false,
         timeout: 30_000,
