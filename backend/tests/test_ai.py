@@ -6,6 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from app.catalogue import INTERVIEW_QUESTIONS
 from app.config import Settings
 from app.llm import AIUnavailable, LLMClient
 from app.models import JobDescription, Resume
@@ -313,3 +314,51 @@ def test_llm_reports_actionable_configuration_failures_without_provider_body(sta
         client.structured(SkillExtraction, "instruction", {})
     assert phrase in str(error.value)
     assert "private provider detail" not in str(error.value)
+
+
+def test_resume_evidence_guides_practice_without_measuring_ability(client):
+    from collections import Counter
+    from uuid import uuid4
+
+    resume = client.post(
+        "/api/v1/resumes",
+        files={
+            "file": (
+                "resume.docx",
+                docx_bytes("Implemented an inner join for reports covering 300 users. Java basics."),
+            )
+        },
+    ).json()
+    evidence = {s["skill_id"]: s for s in resume["review"]["skills"]}
+    assert evidence["sql-joins"]["level"] == 3
+    assert "300 users" in evidence["sql-joins"]["evidence"]
+    assert evidence["java-types"]["level"] == 1
+    assert resume["review"]["suggestions"]
+    assert all(s["score"] is None for s in client.get("/api/v1/skills").json())
+    url = "/api/v1/assessments/milestone-sql/attempts"
+    automatic = client.post(url, json={"request_key": str(uuid4())}).json()
+    assert Counter(q["skill_id"] for q in automatic["questions"]) == {"sql-joins": 2, "sql-select": 1}
+    client.post(f"/api/v1/attempts/{automatic['id']}/submit")
+    focused = client.post(url, json={"request_key": str(uuid4()), "focus_skill": "sql-select"}).json()
+    assert Counter(q["skill_id"] for q in focused["questions"]) == {"sql-joins": 1, "sql-select": 2}
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected_skills"),
+    [
+        ("I would use SQL joins.", {"sql-select", "sql-joins"}),
+        ("I would use a left join.", {"sql-joins"}),
+    ],
+)
+def test_interview_adapts_to_answer_and_completes_without_ai(client, answer, expected_skills):
+    expected_prompts = {prompt for _, skill, prompt, _ in INTERVIEW_QUESTIONS if skill in expected_skills}
+    session = client.post("/api/v1/interviews", json={}).json()
+    url = f"/api/v1/interviews/{session['id']}/turns"
+    for index in range(12):
+        assert session["status"] == "active"
+        turn = session["turns"][-1]
+        session = client.post(url, json={"turn_id": turn["id"], "answer": answer}).json()
+        if index == 0:
+            assert session["turns"][-1]["question"] in expected_prompts
+    assert session["status"] == "finished" and session["score"] is None
+    assert len({turn["question"] for turn in session["turns"]}) == session["maximum_questions"] == 12

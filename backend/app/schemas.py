@@ -49,6 +49,7 @@ class Profile(Input):
 
 
 class StartAttempt(Input):
+    focus_skill: str | None = Field(default=None, max_length=50)
     request_key: UUID
 
 

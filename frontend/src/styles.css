@@ -1527,7 +1527,7 @@ hr {
 .resume-files > div > svg {
   color: var(--teal);
 }
-.resume-files span {
+.resume-description {
   min-width: 0;
   flex: 1;
 }

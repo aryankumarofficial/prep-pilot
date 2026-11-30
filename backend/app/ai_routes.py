@@ -1,5 +1,6 @@
 import json
 import os
+import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ from sqlalchemy import func, select
 
 from .catalogue import INTERVIEW_QUESTIONS
 from .db import aware, uid, utcnow
-from .evidence import skill_summary
+from .practice import NAMES, practice_priorities, review_resume
 from .llm import AIUnavailable, redact_contacts
 from .models import Interview, InterviewTurn, JobDescription, LLMRun, Resume, Roadmap, Skill, User
 from .roadmaps import make_plan, plan_payload
@@ -22,7 +23,7 @@ from .schemas import (
     SkillExtraction,
 )
 from .security import DB, Student, owned, rate_limit
-from .skill_matching import compare_documents
+from .skill_matching import ALIASES, compare_documents, document_matches
 
 router = APIRouter(prefix="/api/v1", tags=["Resume and interviews"])
 
@@ -44,12 +45,16 @@ def run_ai(request, db, user, purpose, schema, instruction, data):
         db.add(run)
 
 
+INTERVIEW_LENGTH = 12
+
+
 def resume_info(row):
     return {
         "id": row.id,
         "filename": row.filename,
         "created_at": aware(row.created_at),
         "characters": len(row.extracted_text),
+        "review": review_resume(row.extracted_text),
     }
 
 
@@ -285,7 +290,7 @@ def interview_info(db, session):
         "ended_at": aware(session.ended_at) if session.ended_at else None,
         "score": score,
         "evaluated_answers": len(evaluated),
-        "maximum_questions": 5,
+        "maximum_questions": INTERVIEW_LENGTH,
         "turns": [
             {
                 "id": t.id,
@@ -311,16 +316,32 @@ def next_turn(db, user, session, previous_feedback=None):
         .order_by(Interview.started_at.desc(), InterviewTurn.position.desc())
         .limit(20)
     ).all()
-    skills = skill_summary(db, user.id)
-    gap = {s["id"]: (100 - s["score"] if s["score"] is not None else 50) for s in skills}
-    required = set()
-    if session.job_description_id:
-        job = db.get(JobDescription, session.job_description_id)
-        required = {m["skill_id"] for m in (job.analysis or {}).get("required_skills", [])} if job else set()
-    bank = [q for q in INTERVIEW_QUESTIONS if q[0] not in asked]
-    bank.sort(key=lambda q: (q[0] in recent, -(gap.get(q[1], 50) + (25 if q[1] in required else 0)), q[0]))
-    # One bounded, answer-specific follow-up; a stored base question is always available.
-    if previous_feedback and previous_feedback.follow_up and len(turns) == 1:
+    job = db.get(JobDescription, session.job_description_id) if session.job_description_id else None
+    priorities, levels = practice_priorities(db, user.id, job)
+    if turns and turns[-1].answer:
+        for match in document_matches(turns[-1].answer, set(ALIASES)):
+            priorities[match.skill_id] += 30
+    bank = list(INTERVIEW_QUESTIONS)
+    for skill_id in levels:
+        name = NAMES[skill_id]
+        bank.append(
+            (
+                f"resume-{skill_id}",
+                skill_id,
+                f"Your resume mentions {name}. Where did you use it, what did you decide, and how did you check the result?",
+                "Describe personal responsibility, a relevant technical decision, verification and limitations.",
+            )
+        )
+    bank = [q for q in bank if q[0] not in asked]
+    secrets.SystemRandom().shuffle(bank)
+    bank.sort(key=lambda q: (q[0] in recent, -priorities.get(q[1], 40)))
+    if (
+        previous_feedback
+        and previous_feedback.follow_up
+        and len(turns) in {1, 5, 9}
+        and previous_feedback.follow_up.strip().casefold()
+        not in {t.question.strip().casefold() for t in turns}
+    ):
         previous = turns[-1]
         key, question, rubric = (
             f"{previous.question_key}:followup",
@@ -417,7 +438,7 @@ def answer_interview(interview_id: str, payload: InterviewAnswer, request: Reque
     count = db.scalar(
         select(func.count()).select_from(InterviewTurn).where(InterviewTurn.interview_id == session.id)
     )
-    if count >= 5:
+    if count >= INTERVIEW_LENGTH:
         session.status, session.ended_at = "finished", utcnow()
     else:
         next_turn(db, user, session, feedback)

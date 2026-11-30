@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
 from uuid import uuid4
 
@@ -56,12 +56,13 @@ def test_complete_adaptive_journey(client, application):
     assert client.patch(path, json={"completed": True}).status_code == 200
     scores_before = client.get("/api/v1/skills").json()
     assert client.get("/api/v1/skills").json() == scores_before
-    complete(client, application, "milestone-sql", correct=True)
+    milestone = complete(client, application, "milestone-sql", correct=True)
     updated = client.get("/api/v1/roadmaps/current").json()
     assert updated["version"] == 2
     assert any(t["id"] == learning["id"] and t["completed"] for t in updated["tasks"])
     sql_scores = [s for s in client.get("/api/v1/skills").json() if s["category"] == "DBMS / SQL"]
-    assert all(s["score"] > 0 and s["unique_questions"] == 4 for s in sql_scores)
+    counts = Counter(q["skill_id"] for q in result["questions"] + milestone["questions"])
+    assert all(s["score"] > 0 and s["unique_questions"] == counts[s["id"]] for s in sql_scores)
     assert "milestone" in updated["change_reason"]
     assert client.get("/api/v1/roadmaps/current?version=1").json()["version"] == 1
 

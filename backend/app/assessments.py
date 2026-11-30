@@ -16,6 +16,7 @@ from .models import (
     RoadmapTask,
 )
 from .models import RoadmapVersion, SkillEvidence, User
+from .practice import practice_priorities
 from .roadmaps import make_plan
 from .schemas import SaveAnswer, StartAttempt
 from .security import DB, Student, owned
@@ -75,6 +76,35 @@ def attempt_payload(db, attempt):
     }
 
 
+def session_size(pool_size):
+    # Reserve part of each published pool for future attempts.
+    return pool_size - pool_size // 4
+
+
+def choose_questions(db, user_id, versions, focus):
+    priorities, _ = practice_priorities(db, user_id, focus=focus)
+    seen = defaultdict(int)
+    for version_id in db.scalars(
+        select(AttemptQuestion.question_version_id)
+        .join(Attempt)
+        .where(Attempt.user_id == user_id, Attempt.status != "in_progress")
+    ):
+        seen[version_id] += 1
+    random = secrets.SystemRandom()
+    random.shuffle(versions)
+    versions.sort(key=lambda q: seen[q.id])
+    by_skill = defaultdict(list)
+    for question in versions:
+        by_skill[question.skill_id].append(question)
+    # Sample every skill first, then spend remaining slots on the highest priorities.
+    ranked = sorted(by_skill, key=lambda key: priorities.get(key, 0), reverse=True)
+    chosen = [by_skill[key].pop(0) for key in ranked]
+    extras = [q for key in ranked for q in by_skill[key]]
+    chosen = (chosen + extras)[: session_size(len(versions))]
+    random.shuffle(chosen)
+    return chosen
+
+
 @router.get("/assessments")
 def list_assessments(db: DB, user: Student):
     counts = defaultdict(int)
@@ -87,7 +117,7 @@ def list_assessments(db: DB, user: Student):
             "kind": a.kind,
             "category": a.category,
             "duration_seconds": a.duration_seconds,
-            "question_count": counts[a.id],
+            "question_count": session_size(counts[a.id]),
         }
         for a in db.scalars(select(Assessment).where(Assessment.published.is_(True)).order_by(Assessment.id))
     ]
@@ -123,7 +153,9 @@ def start(assessment_id: str, payload: StartAttempt, db: DB, user: Student):
     versions = list(db.scalars(select(QuestionVersion).where(QuestionVersion.id.in_(question_ids))))
     if not versions:
         raise HTTPException(409, "This assessment has no published questions.")
-    secrets.SystemRandom().shuffle(versions)
+    if payload.focus_skill and payload.focus_skill not in {q.skill_id for q in versions}:
+        raise HTTPException(422, "Choose a focus covered by this assessment.")
+    versions = choose_questions(db, user.id, versions, payload.focus_skill)
     attempt = Attempt(
         user_id=user.id,
         assessment_id=assessment.id,

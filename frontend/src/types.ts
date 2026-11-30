@@ -131,6 +131,18 @@ export type Resume = {
   filename: string;
   created_at: string;
   characters: number;
+  review?: {
+    skills: {
+      skill_id: string;
+      name: string;
+      level: number;
+      evidence: string;
+    }[];
+    action_lines: number;
+    measured_lines: number;
+    example: string | null;
+    suggestions: string[];
+  };
 };
 export type Match = { skill_id: string; evidence: string };
 export type Job = {

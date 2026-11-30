@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { errorMessage, post } from "../api";
 import { useLoad } from "../hooks";
-import type { Assessment, Attempt, AttemptHistory } from "../types";
+import type { Assessment, Attempt, AttemptHistory, Skill } from "../types";
 import {
   Button,
   Empty,
@@ -17,6 +17,8 @@ import {
 
 export default function AssessmentsPage() {
   const tests = useLoad<Assessment[]>("/assessments");
+  const skills = useLoad<Skill[]>("/skills");
+  const [focus, setFocus] = useState<Record<string, string>>({});
   const history = useLoad<AttemptHistory[]>("/attempts");
   const navigate = useNavigate();
   const [busy, setBusy] = useState(""),
@@ -27,6 +29,7 @@ export default function AssessmentsPage() {
     try {
       const attempt = await post<Attempt>(`/assessments/${id}/attempts`, {
         request_key: crypto.randomUUID(),
+        focus_skill: focus[id] || null,
       });
       navigate(`/assessments/${attempt.id}`);
     } catch (error) {
@@ -48,9 +51,9 @@ export default function AssessmentsPage() {
       </PageHeader>
       {error ? <ErrorNotice message={error} /> : null}
       <Notice>
-        The starter bank contains 48 original MCQs. Diagnostics and milestones
-        use different items; repeated practice can still become familiar. Scores
-        are preparation signals.
+        New attempts sample the published bank using your resume evidence,
+        target job, past skill scores and optional focus. Resuming opens your
+        saved questions.
       </Notice>
       <div className="assessment-grid">
         {tests.data?.map((test) => (
@@ -85,6 +88,27 @@ export default function AssessmentsPage() {
                 {test.duration_seconds / 60} minutes
               </span>
             </div>
+            <label>
+              Practice focus
+              <select
+                value={focus[test.id] ?? ""}
+                onChange={(event) =>
+                  setFocus({ ...focus, [test.id]: event.target.value })
+                }
+              >
+                <option value="">Choose for me</option>
+                {skills.data
+                  ?.filter(
+                    (skill) =>
+                      !test.category || test.category === skill.category,
+                  )
+                  .map((skill) => (
+                    <option key={skill.id} value={skill.id}>
+                      {skill.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
             <Button
               variant={test.kind === "diagnostic" ? "primary" : "secondary"}
               busy={busy === test.id}
