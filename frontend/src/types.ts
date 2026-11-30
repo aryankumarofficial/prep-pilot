@@ -9,6 +9,7 @@ export type User = {
 };
 export type Capabilities = {
   ai_enabled: boolean;
+  ai_data_collection_allowed?: boolean;
   ai_status: "ready" | "missing_key" | "missing_model";
   max_upload_mb: number;
   roles: string[];

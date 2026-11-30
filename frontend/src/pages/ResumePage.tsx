@@ -201,6 +201,8 @@ export default function ResumePage() {
         Uploading a resume or comparing a job sends the relevant text to the
         configured AI provider. Email addresses and phone numbers are redacted
         before analysis.
+        {capabilities.data?.ai_data_collection_allowed &&
+          " This server allows provider data collection. Use synthetic documents for testing."}
       </Notice>
       {capabilities.error && (
         <ErrorNotice message={capabilities.error} retry={capabilities.reload} />

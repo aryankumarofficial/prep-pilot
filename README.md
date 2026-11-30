@@ -77,7 +77,7 @@ For an explicit local smoke run without PostgreSQL, create `backend/.data/` and 
 
 ## Configure OpenRouter for resume analysis
 
-Resume reviews and job comparisons require an OpenRouter API key and a model that supports structured output. A failed analysis leaves the uploaded resume or saved job available to retry. Existing uploads can be reviewed from the resume list. Opening a saved AI result reuses the stored review.
+Resume reviews and job comparisons require an OpenRouter API key and a chat model with an eligible provider endpoint. A failed analysis leaves the uploaded resume or saved job available to retry. Existing uploads can be reviewed from the resume list. Opening a saved AI result reuses the stored review.
 
 Copy `backend/.env.example` to `backend/.env` if needed, then set these values there:
 
@@ -97,7 +97,9 @@ curl http://localhost:8000/api/v1/capabilities
 
 `ai_status` is `missing_key`, `missing_model` or `ready`. `ready` means both settings are present, not that a live provider request has succeeded. Secrets are never returned by that endpoint. Native development reads `backend/.env` when the API runs from the backend directory.
 
-Choose a model/provider endpoint supporting JSON Schema output and the required privacy policy. No free model is hardcoded. Requests require parameter support, disallow data collection and default to zero-retention routing. If no compatible endpoint is available, analysis reports unavailable; privacy rules are not silently relaxed and paid fallbacks are not automatically selected.
+PrepPilot requests native JSON Schema output first. If the endpoint rejects the format or cannot route the request, the second attempt asks the same model for JSON in a chat message. Both paths validate the response locally and verify quoted evidence. Both use the same routing settings.
+
+Real student documents should use a provider compatible with the default `OPENROUTER_REQUIRE_ZDR=true` and `OPENROUTER_DATA_COLLECTION=deny`. NVIDIA's free Nemotron 3 Ultra endpoint logs requests and asks users to exclude personal or confidential information. For a local demo using **only synthetic inputs** (including interview answers), its model ID is `nvidia/nemotron-3-ultra-550b-a55b:free`. Set `OPENROUTER_REQUIRE_ZDR=false` and `OPENROUTER_DATA_COLLECTION=allow` for that demo. OpenRouter account privacy preferences must also permit the selected route. Recreate the API after editing its environment. [NVIDIA endpoint notice](https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b:free)
 
 Daily quotas count AI operations per student. Each operation makes at most two bounded provider attempts. Provider/account quotas and spending limits are separate; configure an account/key cap before a real pilot. Usage records retain model, prompt version, status and token counts without logging private prompts.
 

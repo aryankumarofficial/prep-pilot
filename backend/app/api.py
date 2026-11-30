@@ -31,6 +31,7 @@ def profile(user):
 def capabilities(request: Request):
     return {
         "ai_enabled": request.app.state.settings.ai_enabled,
+        "ai_data_collection_allowed": request.app.state.settings.openrouter_data_collection == "allow",
         "ai_status": request.app.state.settings.ai_status,
         "max_upload_mb": request.app.state.settings.max_upload_mb,
         "roles": ["Java Developer"],

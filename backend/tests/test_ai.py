@@ -393,3 +393,55 @@ def test_interview_adapts_to_answer_and_completes_without_ai(client, answer, exp
             assert session["turns"][-1]["question"] in expected_prompts
     assert session["status"] == "finished" and session["score"] is None
     assert len({turn["question"] for turn in session["turns"]}) == session["maximum_questions"] == 12
+
+
+@pytest.mark.parametrize("collection,zdr", [("deny", True), ("allow", False)])
+def test_chat_only_model_analyzes_saved_job(client, application, collection, zdr):
+    settings = application.state.settings
+    settings.openrouter_model = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    settings.openrouter_api_key = "test-only"
+    settings.openrouter_data_collection = collection
+    settings.openrouter_require_zdr = zdr
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        calls.append(payload)
+        if "response_format" in payload:
+            return httpx.Response(404, json={"error": {"message": "No endpoints found supporting parameters"}})
+        assert json.dumps(SkillExtraction.model_json_schema()) in payload["messages"][0]["content"]
+        body = {"required_skills": [{"skill_id": "sql-joins", "evidence": "SQL joins"}], "resume_skills": []}
+        return httpx.Response(200, json={"choices": [{"message": {"content": "```json\n" + json.dumps(body) + "\n```"}}]})
+
+    application.state.llm = LLMClient(settings, transport=httpx.MockTransport(handler))
+    job = create_job(client)
+    response = client.post(f"/api/v1/job-descriptions/{job['id']}/analyze")
+    assert response.status_code == 200 and response.json()["analysis"]["method"] == "ai"
+    assert len(calls) == 2
+    assert all(p["model"] == settings.openrouter_model for p in calls)
+    assert all(p["provider"] == {"data_collection": collection, "require_parameters": True, "zdr": zdr} for p in calls)
+
+
+@pytest.mark.parametrize("answer", ["not JSON", "{}", 'prose {"required_skills":[],"resume_skills":[]}'])
+def test_chat_fallback_rejects_invalid_output(answer):
+    def handler(request):
+        if "response_format" in json.loads(request.content):
+            return httpx.Response(400)
+        return httpx.Response(200, json={"choices": [{"message": {"content": answer}}]})
+
+    client = LLMClient(Settings(openrouter_api_key="test", openrouter_model="test/model"), transport=httpx.MockTransport(handler))
+    with pytest.raises(AIUnavailable, match="validated"):
+        client.structured(SkillExtraction, "Analyze", {})
+
+
+def test_privacy_rejection_reports_route_problem_without_resending():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(404, json={"error": {"message": "No endpoints found matching your data policy. private text"}})
+
+    client = LLMClient(Settings(openrouter_api_key="test", openrouter_model="test/model"), transport=httpx.MockTransport(handler))
+    with pytest.raises(AIUnavailable, match="privacy settings") as error:
+        client.structured(SkillExtraction, "instruction", {})
+    assert len(calls) == 1 and "private text" not in str(error.value)

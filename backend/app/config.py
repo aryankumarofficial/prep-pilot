@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     resume_retention_days: int = Field(default=30, ge=1, le=365)
     openrouter_api_key: str = ""
     openrouter_model: str = ""
+    openrouter_data_collection: Literal["deny", "allow"] = "deny"
     openrouter_require_zdr: bool = True
     ai_requests_per_day: int = Field(default=20, ge=1, le=1000)
 
