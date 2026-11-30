@@ -131,7 +131,7 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
     page.getByText("Not mentioned in resume", { exact: true }).first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Analyze with AI" }),
+    page.getByRole("button", { name: "Analyze with AI", exact: true }),
   ).toBeEnabled();
   await page.reload();
   await expect(
