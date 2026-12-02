@@ -1545,6 +1545,93 @@ hr {
 .resume-inputs .form-stack + p {
   margin-top: 18px;
 }
+.resume-review {
+  scroll-margin-top: 5rem;
+  overflow-wrap: anywhere;
+}
+.review-header,
+.review-header span,
+.review-evidence li > div {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.review-header {
+  justify-content: space-between;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.review-header span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.review-overview {
+  padding: 1.25rem 0;
+}
+.resume-review h3 {
+  margin-bottom: 0.75rem;
+  font-size: 1.05rem;
+}
+.review-overview p {
+  max-width: 78ch;
+  font-size: 1rem;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+.review-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1.5rem;
+  border-top: 1px solid var(--line);
+  padding-top: 1.25rem;
+}
+.review-edits {
+  list-style: decimal;
+  margin: 0;
+  padding-left: 1.75rem;
+}
+.review-edits li {
+  padding: 0.25rem 0 0.75rem 0.35rem;
+}
+.review-edits li::marker {
+  color: var(--teal);
+  font-weight: 700;
+}
+.review-evidence {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-evidence li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+.review-evidence li:first-child {
+  padding-top: 0.25rem;
+  border: 0;
+}
+.review-evidence li > div {
+  justify-content: space-between;
+}
+.review-evidence span {
+  padding: 0.1rem 0.55rem;
+  border-radius: 1rem;
+  background: var(--line);
+  color: #d7dfed;
+  font-size: 0.78rem;
+}
+.review-evidence span.applied {
+  color: var(--teal);
+  background: #193434;
+}
+.review-evidence blockquote {
+  margin: 0.55rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--line);
+  color: #c1cee1;
+  white-space: pre-line;
+}
 .compact-select {
   max-width: 210px;
 }

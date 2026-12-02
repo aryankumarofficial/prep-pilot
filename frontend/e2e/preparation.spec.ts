@@ -105,10 +105,23 @@ test("a student can assess, plan, revisit saved progress and practice an intervi
     ),
   });
   await page.getByRole("button", { name: "Upload & analyze with AI" }).click();
-  await page.getByText("AI resume review", { exact: true }).click();
+  await page.getByRole("link", { name: "View review" }).click();
   await expect(
     page.getByRole("heading", { name: "Evidence for Java Developer topics" }),
   ).toBeVisible();
+  const review = page.getByRole("region", { name: "AI resume review" });
+  await expect(
+    review.getByRole("heading", { name: "Suggested edits" }),
+  ).toBeVisible();
+  await expect(review.locator("blockquote").first()).toBeVisible();
+  await review.screenshot({ path: "test-results/resume-review-desktop.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(review).toBeVisible();
+  expect(await review.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await review.screenshot({ path: "test-results/resume-review-mobile.png" });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByLabel("Compare with resume")).not.toHaveValue("");
   await page
     .getByLabel("Job title", { exact: true })
