@@ -150,7 +150,7 @@ def analyze_resume(resume_id: str, request: Request, db: DB, user: Student):
             "resume_review",
             ResumeReview,
             "Review the resume for a student seeking a Java Developer role. Write two short plain-text paragraphs: "
-            "first summarize demonstrated strengths, then describe gaps in the resume evidence. Avoid repeating the skill list, "
+            "keep the summary under 900 characters total. Summarize strengths and gaps. Avoid repeating skills, "
             "and suggest up to five specific edits supported by the document. For each relevant catalogue "
             "skill return its ID once with a short exact quote from the resume. Rate the evidence: "
             "1 for a mention, 2 for an example of use, 3 for applied work with a measured outcome. "

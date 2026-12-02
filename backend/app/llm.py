@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import time
 
@@ -23,6 +24,43 @@ def privacy_route_rejected(response):
     return isinstance(message, str) and any(
         term in message.lower() for term in ("data policy", "privacy", "zero data retention", "zdr")
     )
+
+
+class InvalidCompletion(ValueError):
+    """A safe diagnostic that can be returned to the model or the student."""
+
+
+def parse_completion(schema, response):
+    try:
+        body = response.json()
+        choice = body["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise InvalidCompletion("The model reached its output limit before finishing the JSON.")
+        content = choice["message"]["content"]
+    except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
+        raise InvalidCompletion("The provider returned no readable completion.") from None
+    if not isinstance(content, str) or not content.strip():
+        raise InvalidCompletion("The model returned an empty answer.")
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content.strip(), re.I | re.S)
+    if fenced:
+        content = fenced.group(1)
+    try:
+        result = schema.model_validate_json(content)
+    except ValidationError as error:
+        problem = error.errors(include_input=False, include_context=False, include_url=False)[0]
+        if problem["type"] == "json_invalid":
+            raise InvalidCompletion("The model returned malformed JSON.") from None
+        # Only expose declared field names; extra keys can contain document text.
+        field = next(iter(problem["loc"]), None)
+        where = f" for '{field}'" if field in schema.model_fields else ""
+        raise InvalidCompletion(
+            f"The model response failed the schema check{where} ({problem['type']})."
+        ) from None
+    usage = body.get("usage") or {}
+    return result, {
+        key: usage[key] if isinstance(usage, dict) and isinstance(usage.get(key), int) else 0
+        for key in ("prompt_tokens", "completion_tokens")
+    }
 
 
 class LLMClient:
@@ -58,9 +96,10 @@ class LLMClient:
                 "zdr": self.settings.openrouter_require_zdr,
             },
         }
-        # One bounded retry for transient HTTP errors or malformed structured output.
+        # A format rejection can precede generation. Allow one retry of the actual completion.
         with httpx.Client(timeout=httpx.Timeout(60, connect=5), transport=self.transport) as client:
-            for attempt in range(2):
+            retries_left = 1
+            while True:
                 try:
                     response = client.post(
                         "https://openrouter.ai/api/v1/chat/completions",
@@ -81,10 +120,11 @@ class LLMClient:
                             "The AI provider has no available credits. Ask the administrator to check the account balance or spending limit."
                         )
                     if response.status_code in {400, 404, 422}:
-                        if attempt == 0:
+                        if "response_format" in payload:
                             spec = payload.pop("response_format")["json_schema"]["schema"]
                             payload["messages"][0]["content"] += (
-                                "\nRespond with one JSON object matching this JSON Schema:\n" + json.dumps(spec)
+                                "\nRespond with one JSON object matching this JSON Schema:\n"
+                                + json.dumps(spec)
                             )
                             payload["max_tokens"] = 4096
                             continue
@@ -93,7 +133,8 @@ class LLMClient:
                             "Check the model ID, endpoint availability and account routing settings."
                         )
                     if response.status_code == 429 or response.status_code >= 500:
-                        if attempt == 0:
+                        if retries_left:
+                            retries_left -= 1
                             # Do not immediately retry an explicit long provider cooldown.
                             retry_after = response.headers.get("Retry-After", "")
                             if retry_after and (not retry_after.isdigit() or int(retry_after) > 1):
@@ -103,29 +144,22 @@ class LLMClient:
                             time.sleep(0.2)
                             continue
                     response.raise_for_status()
-                    body = response.json()
-                    content = body["choices"][0]["message"]["content"]
-                    if not isinstance(content, str):
-                        raise ValueError("Empty structured response")
-                    if "response_format" not in payload:
-                        # Accept a single fenced JSON document, never extract fragments from prose.
-                        fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content.strip(), re.I | re.S)
-                        if fenced:
-                            content = fenced.group(1)
-                    result = schema.model_validate_json(content)
-                    usage = body.get("usage") or {}
-                    return result, {
-                        "prompt_tokens": int(usage.get("prompt_tokens") or 0),
-                        "completion_tokens": int(usage.get("completion_tokens") or 0),
-                    }
-                except (ValidationError, ValueError, KeyError, IndexError, TypeError):
-                    if attempt == 1:
-                        raise AIUnavailable(
-                            "The AI response could not be validated. Please try again."
-                        ) from None
+                    return parse_completion(schema, response)
+                except InvalidCompletion as error:
+                    logging.getLogger(__name__).warning("Invalid %s completion: %s", schema.__name__, error)
+                    if not retries_left:
+                        raise AIUnavailable(f"The AI response could not be validated. {error}") from None
+                    retries_left -= 1
+                    payload["max_tokens"] = max(payload["max_tokens"] * 2, 4096)
+                    payload["messages"][0]["content"] += (
+                        f"\nPrevious generation failed: {error} Return only one complete JSON object. "
+                        "Use concise values within the schema limits. Use exact keys and types."
+                    )
                 except httpx.HTTPError as error:
-                    if attempt == 1 or (isinstance(error, httpx.HTTPStatusError) and error.response.is_client_error):
+                    if not retries_left or (
+                        isinstance(error, httpx.HTTPStatusError) and error.response.is_client_error
+                    ):
                         raise AIUnavailable(
                             "The AI service is unavailable. Your work is saved; try again later."
                         ) from None
-        raise AIUnavailable("The AI service is unavailable.")
+                    retries_left -= 1
