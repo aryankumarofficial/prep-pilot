@@ -103,7 +103,7 @@ Real student documents should use a provider compatible with the default `OPENRO
 
 Daily quotas count AI operations per student. Each operation can retry one failed completion. If the endpoint also rejects native schema output, there can be up to three provider requests in total. Provider/account quotas and spending limits are separate; configure an account/key cap before a real pilot. Usage records retain model, prompt version, status and token counts without logging private prompts.
 
-Resume/JD analysis validates catalogue IDs and exact source snippets. Resume mentions remain distinct from assessment evidence. Interview feedback is approximate coaching about written content; no evaluated answers means no session score. Core assessments and study plans require no AI credential.
+Resume reviews retain the AI summary and suggested edits even when a skill citation cannot be verified. The API saves at most one rating per catalogue skill and takes each quote directly from the redacted resume, accounting for PDF line breaks. If all proposed matches are omitted, the review offers a retry using the saved upload. Job comparisons require valid catalogue IDs and exact source snippets. Resume mentions remain distinct from assessment evidence. Interview feedback is approximate coaching about written content; no evaluated answers means no session score. Core assessments and study plans require no AI credential.
 
 ## Scheduling rules
 

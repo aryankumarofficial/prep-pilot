@@ -133,6 +133,7 @@ export type Resume = {
   created_at: string;
   characters: number;
   review?: {
+    omitted_skill_matches?: number;
     skills: {
       skill_id: string;
       name: string;

@@ -46,10 +46,12 @@ export default function ResumePage() {
       ...(previous ?? []).filter((item) => item.id !== result.id),
     ]);
   }
-  async function reviewResume(id: string) {
+  async function reviewResume(id: string, retryEvidence = false) {
     start("review");
     try {
-      const reviewed = await post<Resume>(`/resumes/${id}/analyze`);
+      const reviewed = await post<Resume>(
+        `/resumes/${id}/analyze${retryEvidence ? "?retry_evidence=true" : ""}`,
+      );
       resumes.setData((previous) =>
         previous?.map((item) => (item.id === id ? reviewed : item)),
       );
@@ -57,7 +59,7 @@ export default function ResumePage() {
       setMessage("AI resume review ready.");
     } catch (caught) {
       setError(
-        `Your resume is saved. ${errorMessage(caught)} Retry the review below.`,
+        `Your resume is saved. ${errorMessage(caught)}`,
       );
     } finally {
       setBusy("");
@@ -354,7 +356,13 @@ export default function ResumePage() {
           </form>
         </Panel>
       </div>
-      {reviewedResume && <ResumeReview resume={reviewedResume} />}
+      {reviewedResume && (
+        <ResumeReview
+          resume={reviewedResume}
+          busy={!!busy}
+          onRetryEvidence={() => void reviewResume(reviewedResume.id, true)}
+        />
+      )}
       <Panel>
         <div className="section-heading">
           <div>
