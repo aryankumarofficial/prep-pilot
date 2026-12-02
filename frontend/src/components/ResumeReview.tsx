@@ -1,5 +1,6 @@
 import { FileText } from "lucide-react";
 import type { Resume } from "../types";
+import { Button } from "./ui";
 
 const evidenceLevels: Record<number, string> = {
   1: "Mentioned",
@@ -7,7 +8,15 @@ const evidenceLevels: Record<number, string> = {
   3: "Applied with a measured result",
 };
 
-export default function ResumeReview({ resume }: { resume: Resume }) {
+export default function ResumeReview({
+  resume,
+  onRetryEvidence,
+  busy,
+}: {
+  resume: Resume;
+  onRetryEvidence: () => void;
+  busy: boolean;
+}) {
   const review = resume.review;
   if (!review) return null;
   return (
@@ -55,8 +64,28 @@ export default function ResumeReview({ resume }: { resume: Resume }) {
                 </li>
               ))}
             </ul>
+          ) : review.omitted_skill_matches ? (
+            <>
+              <p className="muted">
+                None of the AI’s suggested skill matches could be verified
+                against this resume. No skill ratings were saved.
+              </p>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={onRetryEvidence}
+              >
+                Retry AI review
+              </Button>
+            </>
           ) : (
             <p className="muted">No catalogue topics detected.</p>
+          )}
+          {review.skills.length > 0 && !!review.omitted_skill_matches && (
+            <p className="muted">
+              Additional matches were omitted because their skill IDs or quotes
+              could not be verified.
+            </p>
           )}
         </section>
       </div>

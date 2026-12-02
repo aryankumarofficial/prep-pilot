@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -136,10 +138,50 @@ def verify_evidence(matches, source, allowed):
         seen.add(match.skill_id)
 
 
+def grounded_resume_review(review: ResumeReview, source: str) -> dict:
+    skills = {}
+    omitted = 0
+    for match in review.skills:
+        # PDF line wrapping can change whitespace. Keep the actual source span and require
+        # whole words at the edges so that e.g. "Java" cannot cite "JavaScript".
+        words = match.evidence.split()
+        pattern = r"\s+".join(re.escape(word) for word in words)
+        if match.evidence[0].isalnum() or match.evidence[0] == "_":
+            pattern = r"(?<!\w)" + pattern
+        if match.evidence[-1].isalnum() or match.evidence[-1] == "_":
+            pattern += r"(?!\w)"
+        quote = re.search(pattern, source)
+        key = match.skill_id
+        if key not in NAMES or not quote:
+            omitted += 1
+            continue
+        if key not in skills or match.level > skills[key]["level"]:
+            skills[key] = {
+                "skill_id": key,
+                "name": NAMES[key],
+                "level": match.level,
+                "evidence": quote.group(),
+            }
+    if omitted:
+        logging.getLogger(__name__).warning(
+            "Resume review omitted %d unverifiable skill matches and retained %d skills.",
+            omitted,
+            len(skills),
+        )
+    return {
+        "summary": review.summary,
+        "suggestions": review.suggestions,
+        "skills": list(skills.values()),
+        "omitted_skill_matches": omitted,
+    }
+
+
 @router.post("/resumes/{resume_id}/analyze")
-def analyze_resume(resume_id: str, request: Request, db: DB, user: Student):
+def analyze_resume(resume_id: str, request: Request, db: DB, user: Student, retry_evidence: bool = False):
     row = owned(db, Resume, resume_id, user, lock=True)
-    if row.review is not None:
+    if row.review is not None and not (
+        retry_evidence and row.review.get("omitted_skill_matches") and not row.review["skills"]
+    ):
         return resume_info(row)
     source = redact_contacts(row.extracted_text)
     try:
@@ -152,19 +194,16 @@ def analyze_resume(resume_id: str, request: Request, db: DB, user: Student):
             "Review the resume for a student seeking a Java Developer role. Write two short plain-text paragraphs: "
             "keep the summary under 900 characters total. Summarize strengths and gaps. Avoid repeating skills, "
             "and suggest up to five specific edits supported by the document. For each relevant catalogue "
-            "skill return its ID once with a short exact quote from the resume. Rate the evidence: "
+            "skill return its catalogue ID once with a short, contiguous quote copied from the resume. "
+            "Preserve spelling, case and punctuation. If no quote supports a skill, leave it out. Rate the evidence: "
             "1 for a mention, 2 for an example of use, 3 for applied work with a measured outcome. "
             "Omit unsupported skills. Do not infer ability or invent achievements, metrics or qualifications.",
             {"catalogue": NAMES, "resume": source},
         )
-        verify_evidence(review.skills, source, NAMES)
     except AIUnavailable as error:
         db.commit()
         raise HTTPException(503, str(error)) from None
-    row.review = {
-        **review.model_dump(),
-        "skills": [{**skill.model_dump(), "name": NAMES[skill.skill_id]} for skill in review.skills],
-    }
+    row.review = grounded_resume_review(review, source)
     db.flush()
     return resume_info(row)
 

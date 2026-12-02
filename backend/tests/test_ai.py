@@ -230,14 +230,14 @@ def test_semantically_false_ai_evidence_is_rejected(client, application):
     assert client.get("/api/v1/job-descriptions").json()[0]["analysis"] is None
 
 
-def test_unverified_resume_review_can_be_retried_without_reupload(client, application):
+def test_unverified_resume_skills_preserve_feedback_and_can_be_retried(client, application):
     class InventedEvidence:
         def structured(self, schema, instruction, data):
             return schema.model_validate(
                 {
                     "summary": "A project.",
                     "skills": [{"skill_id": "java-types", "level": 3, "evidence": "invented result"}],
-                    "suggestions": [],
+                    "suggestions": ["Describe your contribution."],
                 }
             ), {"prompt_tokens": 1, "completion_tokens": 1}
 
@@ -245,10 +245,25 @@ def test_unverified_resume_review_can_be_retried_without_reupload(client, applic
     endpoint = f"/api/v1/resumes/{upload['id']}/analyze"
     install_provider(application)
     application.state.llm = InventedEvidence()
-    assert client.post(endpoint).status_code == 503
-    assert client.get("/api/v1/resumes").json()[0]["review"] is None
-    install_provider(application)
-    assert client.post(endpoint).json()["review"]["summary"]
+    first = client.post(endpoint)
+    assert first.status_code == 200
+    partial = first.json()["review"]
+    assert partial == {
+        "summary": "A project.",
+        "suggestions": ["Describe your contribution."],
+        "skills": [],
+        "omitted_skill_matches": 1,
+    }
+    application.state.settings.openrouter_api_key = ""
+    assert client.post(endpoint).json()["review"] == partial
+    retry = endpoint + "?retry_evidence=true"
+    assert client.post(retry).status_code == 503
+    assert client.get("/api/v1/resumes").json()[0]["review"] == partial
+    calls = install_provider(application)
+    recovered = client.post(retry).json()["review"]
+    assert recovered["skills"] and recovered["omitted_skill_matches"] == 0
+    assert client.post(retry).json()["review"] == recovered
+    assert len(calls) == 1
 
 
 def test_interview_persistence_idempotency_and_unscored_fallback(client, application):

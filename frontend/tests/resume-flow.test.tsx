@@ -31,6 +31,7 @@ function server({
   ai = true,
   providerError = false,
   capabilityError = false,
+  missingEvidence = false,
 } = {}) {
   let jobs: Job[] = saved ? [{ ...draft, resume_id: resume.id, analysis }] : [];
   let resumes: Resume[] = saved ? [resume] : [];
@@ -63,12 +64,23 @@ function server({
       jobs = [job];
       return reply(job, 201);
     }
-    if (url.endsWith("/resumes/resume-one/analyze")) {
+    if (url.includes("/resumes/resume-one/analyze")) {
+      const retry = url.endsWith("?retry_evidence=true");
       const reviewed = {
         ...resume,
         review: {
           summary: "Java project experience",
-          skills: [],
+          omitted_skill_matches: missingEvidence && !retry ? 1 : 0,
+          skills: retry
+            ? [
+                {
+                  skill_id: "java-types",
+                  name: "Java fundamentals",
+                  level: 1,
+                  evidence: "Java",
+                },
+              ]
+            : [],
           suggestions: [],
         },
       };
@@ -169,6 +181,22 @@ it("shows the provider error and keeps a saved AI result visible", async () => {
   expect(screen.getByText("Resume mention found")).toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Compare catalogue skills" }),
+  ).not.toBeInTheDocument();
+});
+
+it("keeps an AI summary readable and retries missing evidence for the saved resume", async () => {
+  server({ saved: true, missingEvidence: true });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Analyze saved resume" }),
+  );
+  expect(
+    await screen.findByText("Java project experience"),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/No skill ratings were saved/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Retry AI review" }));
+  expect(await screen.findByText("Mentioned")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Retry AI review" }),
   ).not.toBeInTheDocument();
 });
 
