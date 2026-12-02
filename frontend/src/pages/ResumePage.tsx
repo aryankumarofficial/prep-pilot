@@ -1,6 +1,7 @@
 import { ArrowRight, FileText, Sparkles, Trash2, Upload } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, errorMessage, post } from "../api";
+import ResumeReview from "../components/ResumeReview";
 import JobComparison from "../components/JobComparison";
 import { useLoad } from "../hooks";
 import type { Capabilities, Job, Resume, Skill } from "../types";
@@ -22,6 +23,10 @@ export default function ResumePage() {
   const skills = useLoad<Skill[]>("/skills");
   const [selected, setSelected] = useState("");
   const [resumeId, setResumeId] = useState<string | null>(null);
+  const [reviewId, setReviewId] = useState("");
+  const reviewedResume =
+    resumes.data?.find((item) => item.id === reviewId && item.review) ??
+    resumes.data?.find((item) => item.review);
   const [comparisonResumes, setComparisonResumes] = useState<
     Record<string, string>
   >({});
@@ -48,6 +53,7 @@ export default function ResumePage() {
       resumes.setData((previous) =>
         previous?.map((item) => (item.id === id ? reviewed : item)),
       );
+      setReviewId(id);
       setMessage("AI resume review ready.");
     } catch (caught) {
       setError(
@@ -266,43 +272,13 @@ export default function ResumePage() {
                     {resume.characters.toLocaleString()} characters extracted
                   </small>
                   {resume.review ? (
-                    <details>
-                      <summary>AI resume review</summary>
-                      <p>{resume.review.summary}</p>
-                      <h4>Evidence for Java Developer topics</h4>
-                      {resume.review.skills.length ? (
-                        <ul>
-                          {resume.review.skills.map((skill) => (
-                            <li key={skill.skill_id}>
-                              <strong>
-                                {skill.name} ·{" "}
-                                {
-                                  [
-                                    "",
-                                    "Mentioned",
-                                    "Applied",
-                                    "Applied with a measure",
-                                  ][skill.level]
-                                }
-                              </strong>
-                              <q>{skill.evidence}</q>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>No catalogue topics detected.</p>
-                      )}
-                      {!!resume.review.suggestions.length && (
-                        <>
-                          <h4>What to improve</h4>
-                          <ul>
-                            {resume.review.suggestions.map((tip) => (
-                              <li key={tip}>{tip}</li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
-                    </details>
+                    <a
+                      href="#resume-review"
+                      className="text-link"
+                      onClick={() => setReviewId(resume.id)}
+                    >
+                      View review <ArrowRight size={14} aria-hidden="true" />
+                    </a>
                   ) : (
                     <Button
                       variant="secondary"
@@ -378,6 +354,7 @@ export default function ResumePage() {
           </form>
         </Panel>
       </div>
+      {reviewedResume && <ResumeReview resume={reviewedResume} />}
       <Panel>
         <div className="section-heading">
           <div>
