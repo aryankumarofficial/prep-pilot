@@ -24,6 +24,12 @@ docker compose up --build
 
 Open **http://localhost:8000** and register a local student account. Compose starts PostgreSQL, runs migrations and the repeatable catalogue seed, then serves the built frontend and API together. Volumes retain database records and private uploads. Compose defaults are for local development.
 
+### Render Free web service
+
+Deploy the root `Dockerfile` with build context `.`. Leave **Docker Command** and **Pre-Deploy Command** empty and set **Health Check Path** to `/health/ready`. For an existing service, clear any saved Docker Command override when deploying this version.
+
+Set `DATABASE_URL` to your PostgreSQL connection string using the `postgresql+psycopg://` driver, `APP_ENV=production`, `COOKIE_SECURE=true`, and `FRONTEND_ORIGINS` to a JSON array containing your exact public HTTPS origin. Configure the OpenRouter settings below for AI features. Render supplies `RENDER=true` and `PORT`. At startup the image applies migrations, seeds the catalogue, and listens on that port.
+
 ### Slow or interrupted package downloads
 
 If a build reports `ReadTimeoutError` for `files.pythonhosted.org`, the package download stalled before the application could start. The image uses pip 26.2.2 with a 120-second socket timeout, 10 connection retries and 10 interrupted-download resume/restart attempts. BuildKit keeps pip's download cache between builds without adding it to the image. Keep that cache when retrying a failed build.

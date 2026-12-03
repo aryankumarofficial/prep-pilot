@@ -24,4 +24,4 @@ COPY --from=web /web/dist /app/frontend/dist
 RUN useradd --create-home --uid 10001 preppilot && mkdir -p /app/backend/.data/uploads && chown -R preppilot:preppilot /app
 USER preppilot
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+CMD ["/bin/sh", "/app/backend/start-web.sh"]
