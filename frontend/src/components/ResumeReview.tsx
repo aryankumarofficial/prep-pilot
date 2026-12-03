@@ -10,11 +10,11 @@ const evidenceLevels: Record<number, string> = {
 
 export default function ResumeReview({
   resume,
-  onRetryEvidence,
+  onRegenerate,
   busy,
 }: {
   resume: Resume;
-  onRetryEvidence: () => void;
+  onRegenerate: () => void;
   busy: boolean;
 }) {
   const review = resume.review;
@@ -33,10 +33,12 @@ export default function ResumeReview({
           {resume.filename}
         </span>
       </header>
-      <section className="review-overview">
-        <h3>Summary</h3>
-        <p>{review.summary}</p>
-      </section>
+      {review.summary && (
+        <section className="review-overview">
+          <h3>Summary</h3>
+          <p>{review.summary}</p>
+        </section>
+      )}
       <div className="review-columns">
         {review.suggestions.length > 0 && (
           <section>
@@ -65,21 +67,12 @@ export default function ResumeReview({
               ))}
             </ul>
           ) : review.omitted_skill_matches ? (
-            <>
-              <p className="muted">
-                None of the AI’s suggested skill matches could be verified
-                against this resume. No skill ratings were saved.
-              </p>
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={onRetryEvidence}
-              >
-                Retry AI review
-              </Button>
-            </>
+            <p className="muted">
+              None of the AI’s suggested skill matches could be verified against
+              this resume. No skill ratings were saved.
+            </p>
           ) : (
-            <p className="muted">No catalogue topics detected.</p>
+            <p className="muted">The AI returned no catalogue skill ratings.</p>
           )}
           {review.skills.length > 0 && !!review.omitted_skill_matches && (
             <p className="muted">
@@ -89,6 +82,9 @@ export default function ResumeReview({
           )}
         </section>
       </div>
+      <Button variant="secondary" disabled={busy} onClick={onRegenerate}>
+        Generate a fresh review
+      </Button>
     </section>
   );
 }

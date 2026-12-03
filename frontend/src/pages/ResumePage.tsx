@@ -58,9 +58,7 @@ export default function ResumePage() {
       setReviewId(id);
       setMessage("AI resume review ready.");
     } catch (caught) {
-      setError(
-        `Your resume is saved. ${errorMessage(caught)}`,
-      );
+      setError(`Your resume is saved. ${errorMessage(caught)}`);
     } finally {
       setBusy("");
     }
@@ -360,7 +358,7 @@ export default function ResumePage() {
         <ResumeReview
           resume={reviewedResume}
           busy={!!busy}
-          onRetryEvidence={() => void reviewResume(reviewedResume.id, true)}
+          onRegenerate={() => void reviewResume(reviewedResume.id, true)}
         />
       )}
       <Panel>

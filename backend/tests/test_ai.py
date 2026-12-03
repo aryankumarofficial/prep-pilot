@@ -232,14 +232,10 @@ def test_semantically_false_ai_evidence_is_rejected(client, application):
 
 def test_unverified_resume_skills_preserve_feedback_and_can_be_retried(client, application):
     class InventedEvidence:
-        def structured(self, schema, instruction, data):
-            return schema.model_validate(
-                {
-                    "summary": "A project.",
-                    "skills": [{"skill_id": "java-types", "level": 3, "evidence": "invented result"}],
-                    "suggestions": ["Describe your contribution."],
-                }
-            ), {"prompt_tokens": 1, "completion_tokens": 1}
+        def chat(self, instruction, data):
+            return "A project.\nEdit: Describe your contribution.\nRate: E999 3", {
+                "prompt_tokens": 1, "completion_tokens": 1
+            }
 
     upload = client.post("/api/v1/resumes", files={"file": ("resume.docx", docx_bytes())}).json()
     endpoint = f"/api/v1/resumes/{upload['id']}/analyze"
@@ -262,8 +258,10 @@ def test_unverified_resume_skills_preserve_feedback_and_can_be_retried(client, a
     calls = install_provider(application)
     recovered = client.post(retry).json()["review"]
     assert recovered["skills"] and recovered["omitted_skill_matches"] == 0
-    assert client.post(retry).json()["review"] == recovered
+    assert client.post(endpoint).json()["review"] == recovered
     assert len(calls) == 1
+    assert client.post(retry).json()["review"] == recovered
+    assert len(calls) == 2
 
 
 def test_interview_persistence_idempotency_and_unscored_fallback(client, application):
