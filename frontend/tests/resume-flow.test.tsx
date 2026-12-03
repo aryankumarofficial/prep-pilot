@@ -193,10 +193,15 @@ it("keeps an AI summary readable and retries missing evidence for the saved resu
     await screen.findByText("Java project experience"),
   ).toBeInTheDocument();
   expect(screen.getByText(/No skill ratings were saved/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Retry AI review" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Generate a fresh review" }),
+  );
   expect(await screen.findByText("Mentioned")).toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "Retry AI review" }),
+    screen.getByRole("button", { name: "Generate a fresh review" }),
+  ).toBeEnabled();
+  expect(
+    screen.queryByText(/No skill ratings were saved/),
   ).not.toBeInTheDocument();
 });
 

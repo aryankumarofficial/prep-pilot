@@ -15,20 +15,23 @@ def install_provider(app):
 
     def respond(request):
         payload = json.loads(request.content)
-        name = payload["response_format"]["json_schema"]["name"]
+        name = (
+            payload["response_format"]["json_schema"]["name"]
+            if "response_format" in payload
+            else "ResumeReview"
+        )
         data = json.loads(payload["messages"][1]["content"])
         requests.append((name, data))
         resume = data.get("resume", "")
         if name == "ResumeReview":
-            example = "Implemented an inner join for reports covering 300 users."
-            skills = [{"skill_id": "java-types", "level": 1, "evidence": "Java"}] if "Java" in resume else []
-            if example in resume:
-                skills.append({"skill_id": "sql-joins", "level": 3, "evidence": example})
-            result = {
-                "summary": "The resume describes a student project.",
-                "skills": skills,
-                "suggestions": ["Describe your contribution to the project."],
-            }
+            lines = [
+                "The resume describes a student project.",
+                "Edit: Describe your contribution to the project.",
+            ]
+            for ref, option in data["evidence_options"].items():
+                level = 3 if "300 users" in option["evidence"] else 1
+                lines.append(f"Rate: {ref} {level}")
+            return httpx.Response(200, json={"choices": [{"message": {"content": "\n".join(lines)}}]})
         elif name == "SkillExtraction":
             terms = [("java-types", "Java"), ("sql-joins", "SQL joins"), ("net-http", "HTTP")]
             result = {

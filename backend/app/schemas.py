@@ -91,16 +91,6 @@ class EvidenceMatch(Input):
     evidence: str = Field(min_length=2, max_length=500)
 
 
-class ResumeSkill(EvidenceMatch):
-    level: Literal[1, 2, 3]
-
-
-class ResumeReview(Input):
-    summary: str = Field(min_length=1, max_length=900)
-    skills: list[ResumeSkill] = Field(max_length=12)
-    suggestions: list[str] = Field(max_length=5)
-
-
 class SkillExtraction(Input):
     required_skills: list[EvidenceMatch] = Field(max_length=30)
     resume_skills: list[EvidenceMatch] = Field(max_length=30)
