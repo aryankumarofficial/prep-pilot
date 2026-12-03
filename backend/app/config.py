@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     openrouter_require_zdr: bool = True
     ai_requests_per_day: int = Field(default=20, ge=1, le=1000)
 
+    @field_validator("database_url")
+    @classmethod
+    def select_postgres_driver(cls, value: str) -> str:
+        scheme, separator, address = value.partition("://")
+        if separator and scheme in {"postgres", "postgresql"}:
+            return "postgresql+psycopg://" + address
+        return value
+
     @field_validator("openrouter_api_key", "openrouter_model")
     @classmethod
     def trim_ai_configuration(cls, value):

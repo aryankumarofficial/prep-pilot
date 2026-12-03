@@ -6,7 +6,22 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import Settings
+from app.db import make_database
 from .test_journey import start
+
+
+@pytest.mark.parametrize("scheme", ["postgresql", "postgres", "postgresql+psycopg"])
+def test_provider_database_url_uses_installed_driver(monkeypatch, scheme):
+    address = "student:p%40ss%2Fw@[::1]:5432/prep_test?sslmode=require&channel_binding=require"
+    monkeypatch.setenv("DATABASE_URL", f"{scheme}://{address}")
+    settings = Settings(
+        _env_file=None, app_env="production", cookie_secure=True, frontend_origins=["https://example.test"]
+    )
+    assert settings.database_url == f"postgresql+psycopg://{address}"
+    engine, _ = make_database(settings.database_url)
+    assert engine.dialect.driver == "psycopg"
+    engine.dispose()
 
 
 def test_migration_round_trip_and_schema_match(tmp_path):
