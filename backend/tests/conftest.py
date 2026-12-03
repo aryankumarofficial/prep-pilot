@@ -3,7 +3,6 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.engine import make_url
 
 from app.config import Settings
 from app.db import Base
@@ -14,8 +13,6 @@ from app.seed import seed
 @pytest.fixture
 def application(tmp_path):
     url = os.getenv("TEST_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
-    if url.startswith("postgresql") and not (make_url(url).database or "").endswith("_test"):
-        raise RuntimeError("Tests only reset PostgreSQL databases whose name ends in _test")
     app = create_app(
         Settings(
             app_env="test",
@@ -26,6 +23,9 @@ def application(tmp_path):
             openrouter_model="",
         )
     )
+    target = app.state.engine.url
+    if target.get_backend_name() == "postgresql" and not (target.database or "").endswith("_test"):
+        raise RuntimeError("Tests only reset PostgreSQL databases whose name ends in _test")
     Base.metadata.drop_all(app.state.engine)
     Base.metadata.create_all(app.state.engine)
     with app.state.sessions.begin() as db:

@@ -28,7 +28,7 @@ Open **http://localhost:8000** and register a local student account. Compose sta
 
 Deploy the root `Dockerfile` with build context `.`. Leave **Docker Command** and **Pre-Deploy Command** empty and set **Health Check Path** to `/health/ready`. For an existing service, clear any saved Docker Command override when deploying this version.
 
-Set `DATABASE_URL` to your PostgreSQL connection string using the `postgresql+psycopg://` driver, `APP_ENV=production`, `COOKIE_SECURE=true`, and `FRONTEND_ORIGINS` to a JSON array containing your exact public HTTPS origin. Configure the OpenRouter settings below for AI features. Render supplies `RENDER=true` and `PORT`. At startup the image applies migrations, seeds the catalogue, and listens on that port.
+Copy your provider's PostgreSQL connection string into `DATABASE_URL`, including its query parameters. PrepPilot uses Psycopg 3 for `postgresql://` and `postgres://` URLs and also accepts `postgresql+psycopg://`. Set `APP_ENV=production`, `COOKIE_SECURE=true`, and `FRONTEND_ORIGINS` to a JSON array containing your exact public HTTPS origin. Configure the OpenRouter settings below for AI features. Render supplies `RENDER=true` and `PORT`. At startup the image applies migrations, seeds the catalogue, and listens on that port.
 
 ### Slow or interrupted package downloads
 
